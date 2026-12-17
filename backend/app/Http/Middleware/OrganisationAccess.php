@@ -13,7 +13,7 @@ use Symfony\Component\HttpFoundation\Response;
 class OrganisationAccess
 {
     /** Route names always reachable while signed in. */
-    private const ALWAYS = ['me', 'logout', 'billing.show', 'password.change'];
+    private const ALWAYS = ['me', 'logout', 'billing.show', 'password.change', 'demo.switch'];
 
     public function handle(Request $request, Closure $next, ?string $mode = null): Response
     {

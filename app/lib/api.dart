@@ -49,20 +49,12 @@ class Api {
     return u.replace(queryParameters: query.map((k, v) => MapEntry(k, '$v')));
   }
 
-  Map<String, String> get headers => {
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-        if (token != null) 'Authorization': 'Bearer $token',
-      };
+  Map<String, String> get headers => {'Accept': 'application/json', 'Content-Type': 'application/json', if (token != null) 'Authorization': 'Bearer $token'};
 
-  Future<dynamic> get(String path, [Map<String, dynamic>? query]) =>
-      _send(() => http.get(uri(path, query), headers: headers));
-  Future<dynamic> post(String path, [Object? body]) =>
-      _send(() => http.post(uri(path), headers: headers, body: jsonEncode(body ?? {})));
-  Future<dynamic> patch(String path, [Object? body]) =>
-      _send(() => http.patch(uri(path), headers: headers, body: jsonEncode(body ?? {})));
-  Future<dynamic> put(String path, [Object? body]) =>
-      _send(() => http.put(uri(path), headers: headers, body: jsonEncode(body ?? {})));
+  Future<dynamic> get(String path, [Map<String, dynamic>? query]) => _send(() => http.get(uri(path, query), headers: headers));
+  Future<dynamic> post(String path, [Object? body]) => _send(() => http.post(uri(path), headers: headers, body: jsonEncode(body ?? {})));
+  Future<dynamic> patch(String path, [Object? body]) => _send(() => http.patch(uri(path), headers: headers, body: jsonEncode(body ?? {})));
+  Future<dynamic> put(String path, [Object? body]) => _send(() => http.put(uri(path), headers: headers, body: jsonEncode(body ?? {})));
   Future<dynamic> delete(String path) => _send(() => http.delete(uri(path), headers: headers));
 
   /// Multipart upload, e.g. photos. [files] maps field name to (filename, bytes).

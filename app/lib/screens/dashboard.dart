@@ -36,49 +36,58 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final d = _data;
     return RefreshIndicator(
       onRefresh: _load,
-      child: PageBody(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 8, 4, 16),
-          child: Text('Welcome, ${(s.user?['name'] ?? '').toString().split(' ').first}', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600)),
-        ),
-        if (d == null)
-          const Loader()
-        else
-          LayoutBuilder(builder: (context, c) {
-            final cols = c.maxWidth > 800 ? 4 : 2;
-            final tiles = [
-              StatTile(label: 'Plan', value: '${o['plan_name']}', icon: Icons.workspace_premium_outlined),
-              StatTile(label: 'Users', value: '${o['seats_used']} / ${o['user_limit']}', icon: Icons.group_outlined),
-              if (d['projects'] != null) StatTile(label: 'Active sites', value: '${d['projects']}', icon: Icons.location_city_outlined),
-              if (d['reports_today'] != null) StatTile(label: 'Reports today', value: '${d['reports_today']}', icon: Icons.assignment_outlined),
-              if (d['boq_value'] != null) StatTile(label: 'BOQ value', value: fmtMoney(toNum(d['boq_value'])), icon: Icons.request_quote_outlined),
-            ];
-            return GridView.count(
-              crossAxisCount: cols,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              childAspectRatio: c.maxWidth / cols / 84,
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              children: tiles,
-            );
-          }),
-        const SizedBox(height: 16),
-        if ((d?['recent_reports'] as List?)?.isNotEmpty == true) ...[
-          const SectionTitle('Latest daily reports'),
-          Card(
-            child: Column(children: [
-              for (final r in d!['recent_reports'] as List)
-                ListTile(
-                  leading: const Icon(Icons.assignment_outlined),
-                  title: Text('${r['project_name']} · ${fmtDate(r['report_date'])}'),
-                  subtitle: Text('${r['created_by_name']} · ${r['work_done'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis),
-                  trailing: Pill(r['status_name'] ?? r['status']),
-                ),
-            ]),
+      child: PageBody(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 8, 4, 16),
+            child: Text(
+              'Welcome, ${(s.user?['name'] ?? '').toString().split(' ').first}',
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600),
+            ),
           ),
+          if (d == null)
+            const Loader()
+          else
+            LayoutBuilder(
+              builder: (context, c) {
+                final cols = c.maxWidth > 800 ? 4 : 2;
+                final tiles = [
+                  StatTile(label: 'Plan', value: '${o['plan_name']}', icon: Icons.workspace_premium_outlined),
+                  StatTile(label: 'Users', value: '${o['seats_used']} / ${o['user_limit']}', icon: Icons.group_outlined),
+                  if (d['projects'] != null) StatTile(label: 'Active sites', value: '${d['projects']}', icon: Icons.location_city_outlined),
+                  if (d['reports_today'] != null) StatTile(label: 'Reports today', value: '${d['reports_today']}', icon: Icons.assignment_outlined),
+                  if (d['boq_value'] != null) StatTile(label: 'BOQ value', value: fmtMoney(toNum(d['boq_value'])), icon: Icons.request_quote_outlined),
+                ];
+                return GridView.count(
+                  crossAxisCount: cols,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  childAspectRatio: c.maxWidth / cols / 84,
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  children: tiles,
+                );
+              },
+            ),
+          const SizedBox(height: 16),
+          if ((d?['recent_reports'] as List?)?.isNotEmpty == true) ...[
+            const SectionTitle('Latest daily reports'),
+            Card(
+              child: Column(
+                children: [
+                  for (final r in d!['recent_reports'] as List)
+                    ListTile(
+                      leading: const Icon(Icons.assignment_outlined),
+                      title: Text('${r['project_name']} · ${fmtDate(r['report_date'])}'),
+                      subtitle: Text('${r['created_by_name']} · ${r['work_done'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                      trailing: Pill(r['status_name'] ?? r['status']),
+                    ),
+                ],
+              ),
+            ),
+          ],
         ],
-      ]),
+      ),
     );
   }
 }
