@@ -12,6 +12,9 @@ class SystemController extends Controller
     {
         $key = config('mrarch.deploy_key');
         abort_unless($key && hash_equals($key, (string) $request->header('X-Deploy-Key')), 404);
+        if ($missing = $this->missingExtensions()) {
+            return response('Missing PHP extensions: '.implode(', ', $missing).'. Tick them in cPanel > Select PHP Version.', 500, ['Content-Type' => 'text/plain']);
+        }
         foreach (['framework/cache/data', 'framework/views', 'framework/sessions', 'logs', 'app/private'] as $dir) {
             @mkdir(storage_path($dir), 0755, true);
         }
@@ -22,6 +25,18 @@ class SystemController extends Controller
 
     public function health()
     {
-        return response()->json(['ok' => true, 'php' => PHP_VERSION, 'time' => now()->toIso8601String()]);
+        return response()->json([
+            'ok' => ! $this->missingExtensions(),
+            'php' => PHP_VERSION,
+            'missing_extensions' => $this->missingExtensions(),
+            'time' => now()->toIso8601String(),
+        ]);
+    }
+
+    private function missingExtensions(): array
+    {
+        $needed = ['pdo_mysql', 'mbstring', 'fileinfo', 'openssl', 'tokenizer', 'ctype', 'xml', 'dom', 'filter', 'curl'];
+
+        return array_values(array_filter($needed, fn ($e) => ! extension_loaded($e)));
     }
 }

@@ -3,6 +3,10 @@
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BillingController;
+use App\Http\Controllers\BoqController;
+use App\Http\Controllers\DailyReportController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\SystemController;
 use App\Http\Controllers\TeamController;
 use Illuminate\Support\Facades\Route;
@@ -13,14 +17,22 @@ Route::post('system/migrate', [SystemController::class, 'migrate']);
 Route::middleware('throttle:20,1')->group(function () {
     Route::post('auth/register', [AuthController::class, 'register']);
     Route::post('auth/login', [AuthController::class, 'login']);
+    Route::post('auth/demo', [AuthController::class, 'demo'])->middleware('throttle:6,1');
     Route::get('invitations/{token}', [TeamController::class, 'showInvite']);
     Route::post('invitations/{token}/accept', [TeamController::class, 'acceptInvite']);
+});
+
+// Signed links (no login header) for photos and CSV downloads.
+Route::middleware('signed')->group(function () {
+    Route::get('files/photos/{photo}', [DailyReportController::class, 'photoFile'])->name('photos.file');
+    Route::get('files/boq/{project}', [BoqController::class, 'export'])->name('boq.export');
 });
 
 Route::middleware(['auth:sanctum', 'org'])->group(function () {
     Route::get('me', [AuthController::class, 'me'])->name('me');
     Route::post('auth/logout', [AuthController::class, 'logout'])->name('logout');
     Route::post('auth/password', [AuthController::class, 'changePassword'])->name('password.change');
+    Route::post('auth/demo/switch', [AuthController::class, 'demoSwitch'])->name('demo.switch');
     Route::get('billing', [BillingController::class, 'show'])->name('billing.show');
 
     Route::get('team', [TeamController::class, 'index']);
@@ -28,6 +40,37 @@ Route::middleware(['auth:sanctum', 'org'])->group(function () {
         Route::post('team/invitations', [TeamController::class, 'invite']);
         Route::delete('team/invitations/{invitation}', [TeamController::class, 'cancelInvite']);
         Route::patch('team/users/{user}', [TeamController::class, 'update']);
+    });
+
+    Route::get('dashboard', DashboardController::class);
+
+    // Sites
+    Route::get('projects', [ProjectController::class, 'index']);
+    Route::get('projects/{project}', [ProjectController::class, 'show']);
+    Route::middleware('perm:manage_projects')->group(function () {
+        Route::post('projects', [ProjectController::class, 'store']);
+        Route::put('projects/{project}', [ProjectController::class, 'update']);
+    });
+
+    // Daily progress reports
+    Route::get('reports', [DailyReportController::class, 'index']);
+    Route::get('reports/{report}', [DailyReportController::class, 'show']);
+    Route::post('reports', [DailyReportController::class, 'store'])->middleware('perm:write_dpr');
+    Route::put('reports/{report}', [DailyReportController::class, 'update']);
+    Route::delete('reports/{report}', [DailyReportController::class, 'destroy']);
+    Route::post('reports/{report}/submit', [DailyReportController::class, 'submit']);
+    Route::post('reports/{report}/review', [DailyReportController::class, 'review'])->middleware('perm:approve_dpr');
+    Route::post('reports/{report}/photos', [DailyReportController::class, 'addPhoto']);
+    Route::delete('photos/{photo}', [DailyReportController::class, 'deletePhoto']);
+
+    // BOQ
+    Route::get('projects/{project}/boq', [BoqController::class, 'index']);
+    Route::get('projects/{project}/boq/export-link', [BoqController::class, 'exportLink']);
+    Route::middleware('perm:manage_boq')->group(function () {
+        Route::post('projects/{project}/boq', [BoqController::class, 'store']);
+        Route::post('projects/{project}/boq/import', [BoqController::class, 'import']);
+        Route::put('boq/{item}', [BoqController::class, 'update']);
+        Route::delete('boq/{item}', [BoqController::class, 'destroy']);
     });
 });
 

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Organisation;
 use App\Models\User;
+use App\Services\DemoCompany;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -67,6 +68,26 @@ class AuthController extends Controller
         $user->forceFill(['last_login_at' => now()])->save();
 
         return response()->json($this->session($user));
+    }
+
+    /** Opens a fresh sample company, signed in as its owner. */
+    public function demo()
+    {
+        DemoCompany::purgeOld();
+
+        return response()->json($this->session(DemoCompany::create()), 201);
+    }
+
+    /** In a demo company only: see the app as another member (site engineer, accountant…). */
+    public function demoSwitch(Request $request)
+    {
+        $me = $request->user();
+        abort_unless($me->organisation?->is_demo, 404);
+        $data = $request->validate(['user_id' => ['required', 'integer']]);
+        $other = User::where('organisation_id', $me->organisation_id)->findOrFail($data['user_id']);
+        $me->currentAccessToken()?->delete();
+
+        return response()->json($this->session($other));
     }
 
     public function logout(Request $request)

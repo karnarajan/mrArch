@@ -10,7 +10,7 @@ class AdminController extends Controller
 {
     public function organisations(Request $request)
     {
-        $q = Organisation::withCount('users')->latest();
+        $q = Organisation::withCount('users')->where('is_demo', false)->latest();
         if ($s = $request->query('search')) {
             $q->where('name', 'like', "%$s%");
         }

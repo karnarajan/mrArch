@@ -12,7 +12,7 @@ class Organisation extends Model
 
     protected function casts(): array
     {
-        return ['trial_ends_at' => 'datetime', 'paid_until' => 'datetime'];
+        return ['trial_ends_at' => 'datetime', 'paid_until' => 'datetime', 'is_demo' => 'boolean'];
     }
 
     public function users(): HasMany
@@ -93,6 +93,7 @@ class Organisation extends Model
         return [
             'id' => $this->id,
             'name' => $this->name,
+            'is_demo' => (bool) $this->is_demo,
             'country' => $this->country,
             'currency' => $this->currency,
             'plan' => $this->plan,
