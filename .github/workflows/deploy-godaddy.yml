@@ -1,17 +1,19 @@
-# Deploys this repository to GoDaddy cPanel hosting over FTPS on every push to main.
+# Builds Mr. Arch and deploys it to GoDaddy cPanel hosting over FTPS on every push to main.
+#
+# What goes where (inside FTP_SERVER_DIR, served at royalcalif.com/mrarch):
+#   /            Flutter web app
+#   /api/        Laravel front controller (the API)
+#   /server/     Laravel code, vendor, storage and .env (closed to the web by .htaccess)
 #
 # Repository secrets (Settings > Secrets and variables > Actions > Secrets):
-#   FTP_SERVER    host name only, no ftp:// and no path. Best: the cPanel server's own host
-#                 name (cPanel > General Information), which matches its TLS certificate.
-#                 cPanel suggests ftp.yourdomain.com, but that only works if the domain's
-#                 DNS has an "ftp" record.
-#   FTP_USERNAME  e.g. deploy@yourdomain.com
-#   FTP_PASSWORD  that FTP account's password
+#   FTP_SERVER, FTP_USERNAME, FTP_PASSWORD   FTPS login (host name only in FTP_SERVER)
+#   DB_NAME, DB_USER, DB_PASSWORD            the cPanel MySQL database, full prefixed names
+#   SUPERADMIN_EMAILS                        optional: comma-separated emails that get the Super Admin console
 #
-# Optional repository variables (same page > Variables tab):
-#   FTP_SERVER_DIR  remote folder to upload into, ending in "/". Default: public_html/mrarch/ (royalcalif.com/mrarch)
-#                   Use mrarch/ if the FTP account's home folder is already public_html.
-#   BUILD_DIR       folder to upload when the repo has an npm "build" script. Default: dist
+# Optional repository variables (Variables tab):
+#   FTP_SERVER_DIR  remote folder, ending in "/". Default: public_html/mrarch/
+#   SITE_URL        public address of the app. Default: https://royalcalif.com/mrarch
+#   DB_HOST         default: localhost
 name: Deploy to GoDaddy
 
 on:
@@ -26,45 +28,95 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      SITE_URL: ${{ vars.SITE_URL || 'https://royalcalif.com/mrarch' }}
     steps:
       - name: Check out code
         uses: actions/checkout@v4
 
-      - name: Decide what to upload
-        id: src
-        run: |
-          if [ -f package.json ] && node -e "process.exit(require('./package.json').scripts?.build ? 0 : 1)"; then
-            echo "build=true" >> "$GITHUB_OUTPUT"
-            echo "dir=./${{ vars.BUILD_DIR || 'dist' }}/" >> "$GITHUB_OUTPUT"
-          else
-            echo "build=false" >> "$GITHUB_OUTPUT"
-            echo "dir=./" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Set up Node
-        if: steps.src.outputs.build == 'true'
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-
-      - name: Build
-        if: steps.src.outputs.build == 'true'
-        run: |
-          npm ci
-          npm run build
-
-      - name: Check that FTP_SERVER resolves
+      - name: Check required secrets
         env:
           FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
         run: |
+          missing=""
+          for v in FTP_SERVER DB_NAME DB_USER DB_PASSWORD; do [ -n "${!v}" ] || missing="$missing $v"; done
+          if [ -n "$missing" ]; then echo "::error::Add these repository secrets first:$missing"; exit 1; fi
+          case "$DB_PASSWORD" in *"'"*) echo "::error::DB_PASSWORD cannot contain a single quote ('). Choose another password in cPanel."; exit 1;; esac
           host="$(printf '%s' "$FTP_SERVER" | tr -d '[:space:]')"
-          if [ -z "$host" ]; then echo "::error::The FTP_SERVER secret is empty or missing."; exit 1; fi
           case "$host" in *://*|*/*|*:*) echo "::error::FTP_SERVER must be a host name only, with no ftp://, path or port."; exit 1;; esac
-          if ! getent hosts "$host" > /dev/null; then
-            echo "::error::FTP_SERVER does not exist in DNS. Use the cPanel server's host name instead."; exit 1
-          fi
-          echo "FTP_SERVER resolves."
+          getent hosts "$host" > /dev/null || { echo "::error::FTP_SERVER does not exist in DNS. Use the cPanel server's host name instead."; exit 1; }
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, pdo_sqlite, pdo_mysql, gd, fileinfo
+          tools: composer:v2
+          coverage: none
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Test the API
+        working-directory: backend
+        run: |
+          composer install --no-interaction --no-progress --prefer-dist
+          cp .env.example .env
+          php artisan key:generate
+          php artisan test
+
+      - name: Build the deploy folder
+        run: deploy-kit/build.sh
+
+      - name: Write server settings (.env)
+        env:
+          DB_HOST: ${{ vars.DB_HOST || 'localhost' }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          SUPERADMIN_EMAILS: ${{ secrets.SUPERADMIN_EMAILS }}
+        run: |
+          # Keys are derived from secrets so they stay the same on every deploy.
+          derive() { python3 -c 'import hashlib,sys;print(hashlib.sha256(sys.argv[1].encode()).hexdigest())' "$1"; }
+          app_key="base64:$(python3 -c 'import hashlib,base64,sys;print(base64.b64encode(hashlib.sha256(sys.argv[1].encode()).digest()).decode())' "app|$DB_PASSWORD|$FTP_PASSWORD")"
+          deploy_key="$(derive "deploy|$DB_PASSWORD|$FTP_PASSWORD")"
+          echo "::add-mask::$deploy_key"
+          echo "DEPLOY_KEY=$deploy_key" >> "$GITHUB_ENV"
+          domain="$(python3 -c 'import sys,urllib.parse as u;print(u.urlparse(sys.argv[1]).hostname)' "$SITE_URL")"
+          cat > deploy/server/.env <<ENV
+          APP_NAME='Mr. Arch'
+          APP_ENV=production
+          APP_KEY=$app_key
+          APP_DEBUG=false
+          APP_URL='$SITE_URL/api'
+          FRONTEND_URL='$SITE_URL/'
+          LOG_CHANNEL=single
+          LOG_LEVEL=warning
+          DB_CONNECTION=mysql
+          DB_HOST='$DB_HOST'
+          DB_PORT=3306
+          DB_DATABASE='$DB_NAME'
+          DB_USERNAME='$DB_USER'
+          DB_PASSWORD='$DB_PASSWORD'
+          CACHE_STORE=database
+          SESSION_DRIVER=array
+          QUEUE_CONNECTION=sync
+          FILESYSTEM_DISK=local
+          MAIL_MAILER=sendmail
+          MAIL_FROM_ADDRESS='no-reply@$domain'
+          MAIL_FROM_NAME='Mr. Arch'
+          DEPLOY_KEY=$deploy_key
+          SUPERADMIN_EMAILS='$SUPERADMIN_EMAILS'
+          ENV
+          sed -i 's/^          //' deploy/server/.env
 
       - name: Upload to GoDaddy over FTPS
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
@@ -74,11 +126,23 @@ jobs:
           password: ${{ secrets.FTP_PASSWORD }}
           protocol: ftps
           port: 21
-          local-dir: ${{ steps.src.outputs.dir }}
+          timeout: 120000
+          local-dir: ./deploy/
           server-dir: ${{ vars.FTP_SERVER_DIR || 'public_html/mrarch/' }}
-          exclude: |
-            **/.git*
-            **/.git*/**
-            **/.github/**
-            **/node_modules/**
-            README.md
+
+      - name: Update the database
+        run: |
+          code=$(curl -sS -o migrate.txt -w '%{http_code}' -X POST -H "X-Deploy-Key: $DEPLOY_KEY" "$SITE_URL/api/system/migrate" || true)
+          cat migrate.txt; echo
+          if [ "$code" != "200" ]; then
+            echo "::error::Database update failed (HTTP $code). Check the DB secrets and that the site runs PHP 8.3 or newer."
+            exit 1
+          fi
+
+      - name: Check the site
+        run: |
+          curl -fsS "$SITE_URL/api/health"; echo
+          curl -fsS -o /dev/null "$SITE_URL/" && echo "App page is up."
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL/server/.env")
+          [ "$code" != "200" ] || { echo "::error::server/.env is readable from the web. Check that .htaccess files are honoured."; exit 1; }
+          echo "Server folder is closed to the web (HTTP $code)."
