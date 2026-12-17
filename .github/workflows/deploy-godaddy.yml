@@ -1,7 +1,10 @@
 # Deploys this repository to GoDaddy cPanel hosting over FTPS on every push to main.
 #
 # Repository secrets (Settings > Secrets and variables > Actions > Secrets):
-#   FTP_SERVER    e.g. ftp.yourdomain.com  (cPanel > FTP Accounts > Configure FTP Client)
+#   FTP_SERVER    host name only, no ftp:// and no path. Best: the cPanel server's own host
+#                 name (cPanel > General Information), which matches its TLS certificate.
+#                 cPanel suggests ftp.yourdomain.com, but that only works if the domain's
+#                 DNS has an "ftp" record.
 #   FTP_USERNAME  e.g. deploy@yourdomain.com
 #   FTP_PASSWORD  that FTP account's password
 #
@@ -50,6 +53,18 @@ jobs:
         run: |
           npm ci
           npm run build
+
+      - name: Check that FTP_SERVER resolves
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+        run: |
+          host="$(printf '%s' "$FTP_SERVER" | tr -d '[:space:]')"
+          if [ -z "$host" ]; then echo "::error::The FTP_SERVER secret is empty or missing."; exit 1; fi
+          case "$host" in *://*|*/*|*:*) echo "::error::FTP_SERVER must be a host name only, with no ftp://, path or port."; exit 1;; esac
+          if ! getent hosts "$host" > /dev/null; then
+            echo "::error::FTP_SERVER does not exist in DNS. Use the cPanel server's host name instead."; exit 1
+          fi
+          echo "FTP_SERVER resolves."
 
       - name: Upload to GoDaddy over FTPS
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
