@@ -6,8 +6,8 @@
 #   FTP_PASSWORD  that FTP account's password
 #
 # Optional repository variables (same page > Variables tab):
-#   FTP_SERVER_DIR  remote folder to upload into, ending in "/". Default: public_html/
-#                   Use ./ if the FTP account was created with public_html as its home.
+#   FTP_SERVER_DIR  remote folder to upload into, ending in "/". Default: public_html/mrarch/ (royalcalif.com/mrarch)
+#                   Use mrarch/ if the FTP account's home folder is already public_html.
 #   BUILD_DIR       folder to upload when the repo has an npm "build" script. Default: dist
 name: Deploy to GoDaddy
 
@@ -60,7 +60,7 @@ jobs:
           protocol: ftps
           port: 21
           local-dir: ${{ steps.src.outputs.dir }}
-          server-dir: ${{ vars.FTP_SERVER_DIR || 'public_html/' }}
+          server-dir: ${{ vars.FTP_SERVER_DIR || 'public_html/mrarch/' }}
           exclude: |
             **/.git*
             **/.git*/**
