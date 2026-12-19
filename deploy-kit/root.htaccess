@@ -2,8 +2,8 @@
 Options -Indexes
 DirectoryIndex index.html
 
-# Never serve dot-files or the FTP sync state file.
-<FilesMatch "(^\.|\.ftp-deploy-sync-state\.json$)">
+# Never serve dot-files, release archives or the FTP sync state file.
+<FilesMatch "(^\.|\.ftp-deploy-sync-state\.json$|^release\.tar)">
   <IfModule mod_authz_core.c>
     Require all denied
   </IfModule>

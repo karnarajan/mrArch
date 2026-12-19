@@ -1,6 +1,6 @@
 <?php
 
-// One-shot release installer, uploaded by the deploy workflow next to release.tar.gz.
+// One-shot release installer, uploaded by the deploy workflow next to .release.tar.gz.
 // It unpacks the release over this folder (photos in server/storage are kept), then deletes
 // itself and the archive. Only runs with the deploy key, whose hash is filled in at build time.
 
@@ -15,10 +15,10 @@ if ($expected === '__KEY'.'_HASH__' || ! hash_equals($expected, hash('sha256', $
 ignore_user_abort(true);
 header('Content-Type: text/plain');
 
-$archive = __DIR__.'/release.tar.gz';
+$archive = __DIR__.'/.release.tar.gz';
 if (! is_file($archive)) {
     http_response_code(500);
-    exit("release.tar.gz is missing\n");
+    exit(".release.tar.gz is missing\n");
 }
 foreach (['phar', 'zlib'] as $ext) {
     if (! extension_loaded($ext)) {
@@ -29,7 +29,7 @@ foreach (['phar', 'zlib'] as $ext) {
 
 try {
     $started = microtime(true);
-    $tar = __DIR__.'/release.tar';
+    $tar = __DIR__.'/.release.tar';
     @unlink($tar);
     (new PharData($archive))->decompress(); // release.tar
     (new PharData($tar))->extractTo(__DIR__, null, true);

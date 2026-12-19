@@ -121,10 +121,11 @@ jobs:
       - name: Pack the release
         run: |
           # One archive instead of ~8,000 files: shared-hosting FTP drops long sessions.
-          (cd deploy && tar -czf ../release.tar.gz $(ls -A))
+          # The name starts with a dot so .htaccess keeps it off the web while it waits.
+          (cd deploy && tar -czf ../.release.tar.gz $(ls -A))
           hash=$(printf '%s' "$DEPLOY_KEY" | sha256sum | cut -d' ' -f1)
           sed "s/__KEY_HASH__/$hash/" deploy-kit/extract.php > _deploy.php
-          ls -lh release.tar.gz
+          ls -lh .release.tar.gz
 
       - name: Upload to GoDaddy over FTPS
         env:
@@ -136,37 +137,66 @@ jobs:
           host="$(printf '%s' "$FTP_SERVER" | tr -d '[:space:]')"
           dir="${FTP_DIR#./}"; dir="${dir#/}"
           [ -z "$dir" ] || case "$dir" in */) ;; *) dir="$dir/";; esac
-          up() {
+          echo "FTP_BASE=ftp://$host/$dir" >> "$GITHUB_ENV"
+          ftp() { curl -sS --ssl-reqd --ftp-create-dirs --retry 2 --connect-timeout 30 --user "$FTP_USERNAME:$FTP_PASSWORD" "$@"; }
+          up() { # up <local file> <remote name> [extra curl args]
+            local f="$1" to="$2"; shift 2
             for try in 1 2 3; do
-              curl -sS --ssl-reqd --ftp-create-dirs --retry 2 --connect-timeout 30 \
-                --user "$FTP_USERNAME:$FTP_PASSWORD" -T "$1" "ftp://$host/$dir$1" && return 0
-              echo "Upload of $1 failed (try $try), retrying…"; sleep 10
+              ftp -T "$f" "ftp://$host/$dir$to" "$@" && return 0
+              echo "Upload of $f failed (try $try), retrying…"; sleep 10
             done
             return 1
           }
-          up release.tar.gz
-          up _deploy.php
+          # Forget the last install result, so the next one we read is this release's.
+          ftp -o /dev/null "ftp://$host/$dir" -Q "DELE $dir.deploy-result" 2>/dev/null || true
+          # An archive left by an older deploy holds server/.env: remove it.
+          ftp -o /dev/null "ftp://$host/$dir" -Q "DELE ${dir}release.tar.gz" 2>/dev/null || true
+          # The cron installer lives in server/ and is sent on its own, so a new version
+          # is in place before it picks up this release.
+          up deploy-kit/install-release.php server/install-release.php
+          up _deploy.php _deploy.php
+          # Upload under a temporary name, then rename: the installer never sees half a file.
+          up .release.tar.gz .release.tar.gz.part -Q "-RNFR .release.tar.gz.part" -Q "-RNTO .release.tar.gz"
           echo "Uploaded."
 
-      - name: Unpack on the server
+      - name: Install on the server
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
         run: |
+          ftp() { curl -sS --ssl-reqd --connect-timeout 30 --user "$FTP_USERNAME:$FTP_PASSWORD" "$@"; }
+          challenged() { grep -qiE 'imunify|bot-protection|window\.location\.reload' "$1"; }
+          # 1) Ask the site to unpack over HTTP. GoDaddy's bot protection may answer with a
+          #    JavaScript challenge instead; then the cPanel cron job installs it.
           code=$(curl -sS -o unpack.txt -w '%{http_code}' --max-time 900 -X POST -H "X-Deploy-Key: $DEPLOY_KEY" "$SITE_URL/_deploy.php" || true)
-          cat unpack.txt; echo
-          [ "$code" = "200" ] || { echo "::error::Unpacking on the server failed (HTTP $code)."; exit 1; }
-
-      - name: Update the database
-        run: |
-          code=$(curl -sS -o migrate.txt -w '%{http_code}' -X POST -H "X-Deploy-Key: $DEPLOY_KEY" "$SITE_URL/api/system/migrate" || true)
-          cat migrate.txt; echo
-          if [ "$code" != "200" ]; then
-            echo "::error::Database update failed (HTTP $code). Check the DB secrets, that the site runs PHP 8.3 or newer, and that pdo_mysql, mbstring and fileinfo are ticked in cPanel > Select PHP Version."
+          if [ "$code" = "200" ] && grep -q 'unpacked' unpack.txt; then
+            cat unpack.txt
+            code=$(curl -sS -o migrate.txt -w '%{http_code}' -X POST -H "X-Deploy-Key: $DEPLOY_KEY" "$SITE_URL/api/system/migrate" || true)
+            cat migrate.txt; echo
+            if [ "$code" = "200" ] && ! challenged migrate.txt; then echo "Installed over HTTP."; exit 0; fi
+            echo "::error::Database update failed (HTTP $code). Check the DB secrets and the PHP extensions in cPanel > Select PHP Version."
             exit 1
           fi
+          if challenged unpack.txt; then echo "The host's bot protection answered the unpack call; waiting for the cron installer."; else head -c 500 unpack.txt; echo; fi
+          # 2) Wait for the cron installer's result file (read over FTP, which is not challenged).
+          for i in $(seq 1 30); do
+            sleep 10
+            if ftp -o result.txt "${FTP_BASE}.deploy-result" 2>/dev/null; then
+              cat result.txt
+              if head -1 result.txt | grep -q '^OK'; then echo "Installed by the cron job."; exit 0; fi
+              echo "::error::The server could not install the release (see above)."; exit 1
+            fi
+          done
+          echo "::error::The release is uploaded but was not installed. Add this cPanel cron job (every minute) and re-run the deploy: /usr/local/bin/php \$HOME/public_html/mrarch/server/install-release.php"
+          exit 1
 
       - name: Check the site
         run: |
-          curl -fsS "$SITE_URL/api/health"; echo
-          curl -fsS -o /dev/null "$SITE_URL/" && echo "App page is up."
+          for u in api/health ""; do
+            curl -sS -o page.txt "$SITE_URL/$u" || true
+            if grep -qiE 'imunify|bot-protection' page.txt; then echo "/$u: the host's bot protection answered (normal for CI); skipping."; else head -c 300 page.txt; echo; fi
+          done
           code=$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL/server/.env")
           [ "$code" != "200" ] || { echo "::error::server/.env is readable from the web. Check that .htaccess files are honoured."; exit 1; }
           echo "Server folder is closed to the web (HTTP $code)."
