@@ -10,6 +10,10 @@ mkdir -p deploy/api deploy/server
 
 (cd app && flutter pub get && flutter build web --release --no-web-resources-cdn --base-href "$BASE_HREF")
 cp -r app/build/web/. deploy/
+# Version the app code URL so browsers never keep running an old release.
+v=$(sha256sum deploy/main.dart.js | cut -c1-10)
+sed -i "s/\"main\.dart\.js\"/\"main.dart.js?v=$v\"/g" deploy/flutter_bootstrap.js
+grep -q "main.dart.js?v=$v" deploy/flutter_bootstrap.js || { echo "Could not version main.dart.js in flutter_bootstrap.js"; exit 1; }
 # Pre-compressed copies of the big files (served by .htaccess); drop debug symbol maps.
 find deploy -maxdepth 3 -not -path 'deploy/server/*' -not -path 'deploy/api/*' \( -name '*.js.map' -o -name '*.symbols' \) -delete
 find deploy -maxdepth 3 -not -path 'deploy/server/*' -not -path 'deploy/api/*' -type f \( -name '*.js' -o -name '*.wasm' -o -name '*.otf' -o -name '*.ttf' -o -name 'NOTICES' -o -name '*.json' \) -size +10k -exec gzip -9 -k -f {} \;
