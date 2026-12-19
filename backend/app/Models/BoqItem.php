@@ -12,7 +12,7 @@ class BoqItem extends Model
 {
     use BelongsToOrganisation;
 
-    protected $fillable = ['organisation_id', 'project_id', 'sort_order', 'item_no', 'section', 'description', 'unit', 'quantity', 'rate'];
+    protected $fillable = ['organisation_id', 'project_id', 'sort_order', 'item_no', 'section', 'description', 'unit', 'quantity', 'rate', 'analysis_key'];
 
     protected function casts(): array
     {

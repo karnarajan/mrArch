@@ -7,6 +7,7 @@ import 'account.dart';
 import 'admin.dart';
 import 'billing.dart';
 import 'dashboard.dart';
+import 'rates.dart';
 import 'reports.dart';
 import 'sites.dart';
 import 'team.dart';
@@ -31,6 +32,7 @@ class _ShellState extends State<Shell> {
     Destination('Dashboard', Icons.dashboard_outlined, () => const DashboardScreen()),
     Destination('Sites', Icons.location_city_outlined, () => const SitesScreen()),
     Destination('Daily reports', Icons.assignment_outlined, () => const ReportsList()),
+    if (s.can('view_rates')) Destination('Rates', Icons.price_change_outlined, () => const RatesScreen()),
     Destination('Team', Icons.group_outlined, () => const TeamScreen()),
     if (s.can('manage_billing')) Destination('Plan & billing', Icons.workspace_premium_outlined, () => const BillingScreen()),
     Destination('My account', Icons.person_outline, () => const AccountScreen()),

@@ -4,6 +4,7 @@ import '../api.dart';
 import '../state.dart';
 import '../ui.dart';
 import 'boq.dart';
+import 'estimate.dart';
 import 'reports.dart';
 
 const projectStatuses = {'planning': 'Planning', 'active': 'Active', 'on_hold': 'On hold', 'completed': 'Completed'};
@@ -245,7 +246,7 @@ class _SiteScreenState extends State<SiteScreen> {
   Widget build(BuildContext context) {
     final canManage = AppState.instance.can('manage_projects') && AppState.instance.canWrite;
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         appBar: AppBar(
           title: Text(_p['name']),
@@ -260,10 +261,12 @@ class _SiteScreenState extends State<SiteScreen> {
                 },
               ),
           ],
-          bottom: const TabBar(
-            tabs: [
+          bottom: TabBar(
+            isScrollable: MediaQuery.sizeOf(context).width < 600,
+            tabs: const [
               Tab(text: 'Daily reports'),
               Tab(text: 'BOQ'),
+              Tab(text: 'Estimate'),
               Tab(text: 'Details'),
             ],
           ),
@@ -272,6 +275,7 @@ class _SiteScreenState extends State<SiteScreen> {
           children: [
             ReportsList(projectId: _p['id']),
             BoqScreen(projectId: _p['id']),
+          EstimateScreen(projectId: _p['id']),
             PageBody(
               maxWidth: 700,
               children: [
