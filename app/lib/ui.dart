@@ -60,7 +60,7 @@ String fmtMoney(num? v, [String? currency]) {
 
 String fmtNum(num? v, [int digits = 2]) {
   final n = (v ?? 0).toDouble();
-  return NumberFormat('#,##0.${'#' * digits}', 'en_IN').format(n);
+  return NumberFormat(digits > 0 ? '#,##0.${'#' * digits}' : '#,##0', 'en_IN').format(n);
 }
 
 num toNum(dynamic v) => v is num ? v : num.tryParse('$v') ?? 0;

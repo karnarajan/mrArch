@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\BoqItem;
 use App\Models\Project;
+use App\Services\BoqSheet;
+use App\Services\XlsxReader;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
@@ -69,16 +71,32 @@ class BoqController extends Controller
      * CSV with a header row. Recognised columns (any order, case-insensitive):
      * item no, section, description, unit, quantity, rate.
      */
+    /**
+     * Excel (.xlsx) or CSV. The heading row can be anywhere near the top; recognised headings
+     * (any order, case-insensitive): Item No / Sl No, Description, Unit, Quantity / Qty, Rate.
+     * Rows with a description but no unit or quantity become section headings.
+     */
     public function import(Request $request, Project $project)
     {
         $data = $request->validate([
-            'file' => ['required', 'file', 'max:5120'],
+            'file' => ['required', 'file', 'max:10240'],
             'mode' => ['required', 'in:append,replace'],
         ]);
-        $rows = $this->parseCsv(file_get_contents($data['file']->getRealPath()));
-        if (! $rows) {
-            throw ValidationException::withMessages(['file' => 'No BOQ rows found. The first row must be headings like: Item No, Section, Description, Unit, Quantity, Rate.']);
+        $file = $data['file'];
+        $ext = strtolower($file->getClientOriginalExtension());
+        if (in_array($ext, ['xls'], true)) {
+            throw ValidationException::withMessages(['file' => 'Old .xls files are not supported. In Excel, use File > Save As > Excel Workbook (.xlsx).']);
         }
+        if ($ext === 'xlsx' || str_starts_with((string) file_get_contents($file->getRealPath(), false, null, 0, 2), 'PK')) {
+            try {
+                $sheets = (new XlsxReader($file->getRealPath()))->sheets();
+            } catch (\RuntimeException $e) {
+                throw ValidationException::withMessages(['file' => $e->getMessage()]);
+            }
+        } else {
+            $sheets = ['CSV' => $this->csvRows(file_get_contents($file->getRealPath()))];
+        }
+        [$rows, $sheet] = BoqSheet::pick($sheets);
 
         $count = DB::transaction(function () use ($project, $rows, $data) {
             if ($data['mode'] === 'replace') {
@@ -95,7 +113,7 @@ class BoqController extends Controller
             return count($rows);
         });
 
-        return response()->json(['imported' => $count]);
+        return response()->json(['imported' => $count, 'sheet' => $sheet]);
     }
 
     /** A link that downloads the BOQ as CSV without a login header (for browsers). */
@@ -161,57 +179,13 @@ class BoqController extends Controller
         ]);
     }
 
-    private function parseCsv(string $text): array
+    private function csvRows(string $text): array
     {
         $text = preg_replace('/^\xEF\xBB\xBF/', '', $text);
         $lines = preg_split('/\r\n|\n|\r/', trim($text));
-        $delim = substr_count($lines[0] ?? '', ';') > substr_count($lines[0] ?? '', ',') ? ';' : ',';
-        $header = array_map(fn ($h) => preg_replace('/[^a-z]/', '', strtolower($h)), str_getcsv(array_shift($lines) ?? '', $delim));
-        $aliases = [
-            'item_no' => ['itemno', 'item', 'no', 'sno', 'slno', 'code'],
-            'section' => ['section', 'group', 'head', 'category', 'trade'],
-            'description' => ['description', 'desc', 'particulars', 'itemdescription', 'work'],
-            'unit' => ['unit', 'uom', 'units'],
-            'quantity' => ['quantity', 'qty', 'quantities'],
-            'rate' => ['rate', 'unitrate', 'price', 'unitprice'],
-        ];
-        $col = [];
-        foreach ($aliases as $field => $names) {
-            foreach ($names as $n) {
-                if (($idx = array_search($n, $header, true)) !== false) {
-                    $col[$field] = $idx;
-                    break;
-                }
-            }
-        }
-        if (! isset($col['description'], $col['unit'], $col['quantity'])) {
-            throw ValidationException::withMessages(['file' => 'The CSV needs at least Description, Unit and Quantity columns.']);
-        }
-        $num = fn ($v) => (float) preg_replace('/[^0-9.\-]/', '', (string) $v);
-        $rows = [];
-        foreach ($lines as $n => $line) {
-            if (trim($line) === '') {
-                continue;
-            }
-            $c = str_getcsv($line, $delim);
-            $desc = trim($c[$col['description']] ?? '');
-            if ($desc === '') {
-                continue;
-            }
-            $unit = trim($c[$col['unit']] ?? '');
-            if ($unit === '') {
-                throw ValidationException::withMessages(['file' => 'Row '.($n + 2).' has no unit.']);
-            }
-            $rows[] = [
-                'item_no' => isset($col['item_no']) ? Str::limit(trim($c[$col['item_no']] ?? ''), 40, '') ?: null : null,
-                'section' => isset($col['section']) ? (trim($c[$col['section']] ?? '') ?: null) : null,
-                'description' => $desc,
-                'unit' => Str::limit($unit, 20, ''),
-                'quantity' => $num($c[$col['quantity']] ?? 0),
-                'rate' => isset($col['rate']) ? $num($c[$col['rate']] ?? 0) : 0,
-            ];
-        }
+        $first = $lines[0] ?? '';
+        $delim = substr_count($first, ';') > substr_count($first, ',') ? ';' : (substr_count($first, "\t") > substr_count($first, ',') ? "\t" : ',');
 
-        return $rows;
+        return array_map(fn ($l) => array_map('trim', str_getcsv($l, $delim)), $lines);
     }
 }

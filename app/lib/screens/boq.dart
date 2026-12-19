@@ -143,7 +143,7 @@ class _BoqScreenState extends State<BoqScreen> {
   }
 
   Future<void> _import() async {
-    final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['csv']);
+    final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['xlsx', 'csv', 'xls']);
     if (picked.isEmpty || !mounted) return;
     final file = picked.first;
     final bytes = await file.readAsBytes();
@@ -169,7 +169,7 @@ class _BoqScreenState extends State<BoqScreen> {
     if (!mounted) return;
     final r = await guard<dynamic>(context, () => Api.instance.upload('projects/${widget.projectId}/boq/import', {'mode': mode}, [('file', file.name, bytes)]));
     if (r != null && mounted) {
-      toast(context, '${r['imported']} items imported');
+      toast(context, '${r['imported']} items imported${r['sheet'] != null && r['sheet'] != 'CSV' ? ' from sheet "${r['sheet']}"' : ''}. See the Estimate tab for materials and labour.');
       _load();
     }
   }
@@ -183,16 +183,25 @@ class _BoqScreenState extends State<BoqScreen> {
     showDialog(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('BOQ CSV format'),
-        content: const SelectableText(
-          'Save your BOQ from Excel as CSV. The first row must be headings. Mr. Arch reads these columns, in any order:\n\n'
-          'Item No, Section, Description, Unit, Quantity, Rate\n\n'
-          'Description, Unit and Quantity are required. Example:\n\n'
-          'Item No,Section,Description,Unit,Quantity,Rate\n'
-          '1.1,Earthwork,Excavation for footing in all soils,cum,120,450\n'
-          '2.1,Concrete,PCC 1:4:8 below footing,cum,18.5,5600',
+        title: const Text('Importing a BOQ'),
+        content: const SizedBox(
+          width: 480,
+          child: SelectableText(
+            'Upload your BOQ as an Excel workbook (.xlsx) or CSV. Mr. Arch finds the heading row on its own, even below title rows, and reads these columns in any order:\n\n'
+            'Item No / Sl No, Description, Unit, Quantity / Qty, Rate\n\n'
+            'Description, Unit and Quantity are needed. A row with only a description, such as "B. CONCRETE WORKS", starts a new section. '
+            'Total rows are skipped, and quantities worked out by formulas are read as Excel shows them.\n\n'
+            'Old .xls files: open them in Excel and save as .xlsx first.',
+          ),
         ),
-        actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+        actions: [
+          TextButton.icon(
+            onPressed: () => launchUrl(Uri.base.removeFragment().resolve('samples/sample-boq.xlsx'), webOnlyWindowName: '_self'),
+            icon: const Icon(Icons.download),
+            label: const Text('Sample Excel BOQ'),
+          ),
+          FilledButton(onPressed: () => Navigator.pop(c), child: const Text('OK')),
+        ],
       ),
     );
   }
@@ -220,9 +229,9 @@ class _BoqScreenState extends State<BoqScreen> {
             alignment: WrapAlignment.end,
             children: [
               if (_canEdit) FilledButton.icon(onPressed: () => _edit(), icon: const Icon(Icons.add), label: const Text('Add item')),
-              if (_canEdit) OutlinedButton.icon(onPressed: _import, icon: const Icon(Icons.upload_file), label: const Text('Import CSV')),
+              if (_canEdit) OutlinedButton.icon(onPressed: _import, icon: const Icon(Icons.upload_file), label: const Text('Import Excel / CSV')),
               OutlinedButton.icon(onPressed: items.isEmpty ? null : _export, icon: const Icon(Icons.download), label: const Text('Export CSV')),
-              IconButton(tooltip: 'CSV format', onPressed: _csvHelp, icon: const Icon(Icons.help_outline)),
+              IconButton(tooltip: 'Excel format and sample file', onPressed: _csvHelp, icon: const Icon(Icons.help_outline)),
             ],
           ),
           const SizedBox(height: 12),
@@ -230,7 +239,7 @@ class _BoqScreenState extends State<BoqScreen> {
             EmptyState(
               icon: Icons.request_quote_outlined,
               title: 'No BOQ for this site yet',
-              text: _canEdit ? 'Add items one by one, or import your BOQ from Excel saved as CSV.' : 'Your project manager has not added the BOQ yet.',
+              text: _canEdit ? 'Add items one by one, or import your BOQ from an Excel (.xlsx) or CSV file.' : 'Your project manager has not added the BOQ yet.',
             )
           else ...[
             if (rates)

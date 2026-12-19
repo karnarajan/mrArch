@@ -6,6 +6,7 @@ use App\Http\Controllers\BillingController;
 use App\Http\Controllers\BoqController;
 use App\Http\Controllers\DailyReportController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\EstimateController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\SystemController;
 use App\Http\Controllers\TeamController;
@@ -26,6 +27,7 @@ Route::middleware('throttle:20,1')->group(function () {
 Route::middleware('signed')->group(function () {
     Route::get('files/photos/{photo}', [DailyReportController::class, 'photoFile'])->name('photos.file');
     Route::get('files/boq/{project}', [BoqController::class, 'export'])->name('boq.export');
+    Route::get('files/estimate/{project}', [EstimateController::class, 'export'])->name('estimate.export');
 });
 
 Route::middleware(['auth:sanctum', 'org'])->group(function () {
@@ -49,6 +51,7 @@ Route::middleware(['auth:sanctum', 'org'])->group(function () {
     Route::get('projects/{project}', [ProjectController::class, 'show']);
     Route::middleware('perm:manage_projects')->group(function () {
         Route::post('projects', [ProjectController::class, 'store']);
+        Route::post('sample-data', [ProjectController::class, 'loadSample']);
         Route::put('projects/{project}', [ProjectController::class, 'update']);
     });
 
@@ -66,7 +69,15 @@ Route::middleware(['auth:sanctum', 'org'])->group(function () {
     // BOQ
     Route::get('projects/{project}/boq', [BoqController::class, 'index']);
     Route::get('projects/{project}/boq/export-link', [BoqController::class, 'exportLink']);
+    // Estimates (rate analysis)
+    Route::get('projects/{project}/estimate', [EstimateController::class, 'show']);
+    Route::get('projects/{project}/estimate/export-link', [EstimateController::class, 'exportLink']);
+    Route::get('estimate', [EstimateController::class, 'company']);
+    Route::get('rates', [EstimateController::class, 'rates'])->middleware('perm:view_rates');
+
     Route::middleware('perm:manage_boq')->group(function () {
+        Route::put('rates', [EstimateController::class, 'updateRates']);
+        Route::put('boq/{item}/analysis', [EstimateController::class, 'setAnalysis']);
         Route::post('projects/{project}/boq', [BoqController::class, 'store']);
         Route::post('projects/{project}/boq/import', [BoqController::class, 'import']);
         Route::put('boq/{item}', [BoqController::class, 'update']);

@@ -70,6 +70,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
               },
             ),
           const SizedBox(height: 16),
+          if (d != null && d['projects'] == 0 && (d['recent_reports'] as List?)?.isEmpty != false && s.can('manage_billing') && o['is_demo'] != true && s.canWrite)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.auto_awesome_outlined, color: accent),
+                title: const Text('New here? Load sample data'),
+                subtitle: const Text(
+                    'Adds 3 sample sites with BOQs, estimates and 2 weeks of daily reports to your company, so you can try everything. You can edit or complete them later.'),
+                trailing: FilledButton(
+                  onPressed: () async {
+                    final r = await guard<dynamic>(context, () => Api.instance.post('sample-data'), success: 'Sample sites added. Open Sites to explore.');
+                    if (r != null) _load();
+                  },
+                  child: const Text('Load'),
+                ),
+              ),
+            ),
           if ((d?['recent_reports'] as List?)?.isNotEmpty == true) ...[
             const SectionTitle('Latest daily reports'),
             Card(

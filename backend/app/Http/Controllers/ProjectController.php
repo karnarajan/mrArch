@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Project;
+use App\Models\User;
+use App\Services\DemoCompany;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -47,6 +49,21 @@ class ProjectController extends Controller
         $project->update($this->validated($request));
 
         return response()->json($project->fresh()->toApi());
+    }
+
+    /** Fills an empty company with the sample sites, BOQs and reports, to try things out. */
+    public function loadSample(Request $request)
+    {
+        if (Project::exists()) {
+            throw ValidationException::withMessages(['sample' => 'Sample data can only be added while your company has no sites.']);
+        }
+        $me = $request->user();
+        $users = User::where('organisation_id', $me->organisation_id)->where('is_active', true)->get();
+        $pm = $users->firstWhere('role', 'project_manager') ?? $me;
+        $engineers = $users->where('role', 'site_engineer')->values()->all() ?: [$me];
+        DemoCompany::fill($me->organisation, $me, $pm, $engineers);
+
+        return response()->json(['ok' => true, 'projects' => Project::count()]);
     }
 
     private function validated(Request $request): array
