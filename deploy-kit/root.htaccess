@@ -18,3 +18,40 @@ DirectoryIndex index.html
     Header set Cache-Control "no-cache, no-store, must-revalidate"
   </FilesMatch>
 </IfModule>
+
+# ---- Speed: the app is ~9 MB raw, ~3 MB compressed. ----
+AddType application/wasm .wasm
+
+# build.sh writes a .gz next to each big file; serve it to browsers that accept gzip.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{HTTP:Accept-Encoding} gzip
+  RewriteCond %{REQUEST_FILENAME}.gz -f
+  RewriteRule ^(.+\.(js|wasm|otf|ttf|json)|assets/NOTICES)$ $1.gz [L]
+  RewriteRule \.js\.gz$ - [T=text/javascript,E=no-gzip:1,E=is_gz:1]
+  RewriteRule \.wasm\.gz$ - [T=application/wasm,E=no-gzip:1,E=is_gz:1]
+  RewriteRule \.(otf|ttf)\.gz$ - [T=font/otf,E=no-gzip:1,E=is_gz:1]
+  RewriteRule \.json\.gz$ - [T=application/json,E=no-gzip:1,E=is_gz:1]
+  RewriteRule NOTICES\.gz$ - [T=text/plain,E=no-gzip:1,E=is_gz:1]
+</IfModule>
+<IfModule mod_headers.c>
+  Header set Content-Encoding gzip env=is_gz
+  Header set Content-Encoding gzip env=REDIRECT_is_gz
+  Header append Vary Accept-Encoding
+</IfModule>
+
+# Anything not pre-compressed is compressed on the fly.
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/plain text/css text/javascript application/javascript application/json application/wasm image/svg+xml font/otf font/ttf
+</IfModule>
+
+# Cache: the rendering engine, fonts and icons change only with a Flutter upgrade, so keep
+# them for 30 days. The app code is checked each visit, but only re-downloaded when changed.
+<IfModule mod_headers.c>
+  <FilesMatch "\.(wasm|otf|ttf|png|ico)(\.gz)?$">
+    Header set Cache-Control "public, max-age=2592000"
+  </FilesMatch>
+  <FilesMatch "(main\.dart\.js|canvaskit\.js|skwasm\.js|skwasm_heavy\.js)(\.gz)?$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>

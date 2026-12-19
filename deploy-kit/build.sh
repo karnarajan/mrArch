@@ -10,6 +10,9 @@ mkdir -p deploy/api deploy/server
 
 (cd app && flutter pub get && flutter build web --release --no-web-resources-cdn --base-href "$BASE_HREF")
 cp -r app/build/web/. deploy/
+# Pre-compressed copies of the big files (served by .htaccess); drop debug symbol maps.
+find deploy -maxdepth 3 -not -path 'deploy/server/*' -not -path 'deploy/api/*' \( -name '*.js.map' -o -name '*.symbols' \) -delete
+find deploy -maxdepth 3 -not -path 'deploy/server/*' -not -path 'deploy/api/*' -type f \( -name '*.js' -o -name '*.wasm' -o -name '*.otf' -o -name '*.ttf' -o -name 'NOTICES' -o -name '*.json' \) -size +10k -exec gzip -9 -k -f {} \;
 
 tar -C backend -cf - \
   --exclude='./vendor' --exclude='./node_modules' --exclude='./tests' --exclude='./public' \
