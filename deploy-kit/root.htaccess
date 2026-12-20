@@ -51,7 +51,7 @@ AddType application/wasm .wasm
   <FilesMatch "\.(wasm|otf|ttf|png|ico)(\.gz)?$">
     Header set Cache-Control "public, max-age=2592000"
   </FilesMatch>
-  <FilesMatch "(main\.dart\.js|canvaskit\.js|skwasm\.js|skwasm_heavy\.js)(\.gz)?$">
+  <FilesMatch "(main\.dart\.js|\.part\.js|canvaskit\.js|skwasm\.js|skwasm_heavy\.js)(\.gz)?$">
     Header set Cache-Control "no-cache"
   </FilesMatch>
 </IfModule>

@@ -8,11 +8,11 @@ use Illuminate\Support\Carbon;
 
 class Organisation extends Model
 {
-    protected $fillable = ['name', 'country', 'currency', 'plan', 'billing_cycle', 'trial_ends_at', 'paid_until'];
+    protected $fillable = ['name', 'country', 'currency', 'plan', 'billing_cycle', 'trial_ends_at', 'paid_until', 'modules'];
 
     protected function casts(): array
     {
-        return ['trial_ends_at' => 'datetime', 'paid_until' => 'datetime', 'is_demo' => 'boolean'];
+        return ['trial_ends_at' => 'datetime', 'paid_until' => 'datetime', 'is_demo' => 'boolean', 'modules' => 'array'];
     }
 
     public function users(): HasMany
@@ -79,6 +79,21 @@ class Organisation extends Model
             + $this->invitations()->whereNull('accepted_at')->where('expires_at', '>', now())->count();
     }
 
+    /** Core modules are always on; the others only when switched on for this company. */
+    public function hasModule(string $key): bool
+    {
+        if (array_key_exists($key, config('modules.core'))) {
+            return true;
+        }
+
+        return array_key_exists($key, config('modules.modules')) && in_array($key, $this->modules ?? [], true);
+    }
+
+    public function enabledModules(): array
+    {
+        return array_values(array_filter(array_keys(config('modules.modules')), fn ($k) => $this->hasModule($k)));
+    }
+
     public function summary(): array
     {
         $status = $this->status();
@@ -107,6 +122,7 @@ class Organisation extends Model
             'days_left' => $deadline ? max(0, (int) ceil(now()->diffInHours($deadline, false) / 24)) : 0,
             'user_limit' => $this->userLimit(),
             'seats_used' => $this->seatsUsed(),
+            'modules' => $this->enabledModules(),
         ];
     }
 }

@@ -42,5 +42,6 @@ return [
         'approve_dpr' => ['owner', 'admin', 'project_manager'],
         'manage_boq' => ['owner', 'admin', 'project_manager', 'accountant'],
         'view_rates' => ['owner', 'admin', 'project_manager', 'accountant'],
+        'manage_modules' => ['owner', 'admin'],
     ],
 ];

@@ -11,6 +11,7 @@ class AppState extends ChangeNotifier {
   Map<String, dynamic>? org;
   List<String> permissions = [];
   Map<String, String> roles = {};
+  Map<String, dynamic>? catalog; // modules: switches and record types
 
   bool get signedIn => user != null;
   bool can(String p) => permissions.contains(p);
@@ -45,6 +46,20 @@ class AppState extends ChangeNotifier {
     permissions = List<String>.from(profile['permissions'] ?? []);
     roles = Map<String, String>.from(profile['roles'] ?? {});
     notifyListeners();
+    loadCatalog();
+  }
+
+  List get enabledModules => [for (final m in (catalog?['modules'] as List? ?? [])) if (m['enabled'] == true) m];
+
+  Future<void> loadCatalog() async {
+    try {
+      applyCatalog(await Api.instance.get('modules'));
+    } catch (_) {}
+  }
+
+  void applyCatalog(Map<String, dynamic> c) {
+    catalog = c;
+    notifyListeners();
   }
 
   Future<void> signedInWith(Map<String, dynamic> res) async {
@@ -69,6 +84,7 @@ class AppState extends ChangeNotifier {
     await Api.instance.saveToken(null);
     user = null;
     org = null;
+    catalog = null;
     permissions = [];
     notifyListeners();
   }
