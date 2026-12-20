@@ -62,6 +62,12 @@ try {
     $kernel->bootstrap();
     $code = $kernel->call('migrate', ['--force' => true]);
     $log[] = trim($kernel->output());
+    try {
+        $kernel->call('optimize');
+    } catch (Throwable $e) {
+        $kernel->call('optimize:clear');
+        $log[] = 'Caching skipped: '.$e->getMessage();
+    }
     $ok = $code === 0;
     if (! $ok) {
         $log[] = "Migrations exited with code $code.";
