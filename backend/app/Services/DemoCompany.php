@@ -35,7 +35,7 @@ class DemoCompany
                 'plan' => 'growth',
                 'trial_ends_at' => now()->addDays(10),
             ]);
-            $org->forceFill(['is_demo' => true])->save();
+            $org->forceFill(['is_demo' => true, 'modules' => array_keys(config('modules.modules'))])->save();
             $tag = Str::lower(Str::random(6));
             $mk = fn ($name, $role, $phone) => User::create([
                 'organisation_id' => $org->id,
@@ -141,6 +141,8 @@ class DemoCompany
             [1, 'windy', 'Raft bottom mesh tying, 40% complete.', ['Bar bender' => 14, 'Helper' => 6], [['3.1', 12]], 'submitted'],
         ];
         self::reports($org, $complex, $complexItems, $complexPlan, [$eng2], $pm);
+
+        DemoModules::fill($org, [$villa, $complex, $omr], $owner, $pm, $engineers);
     }
 
     private static function project(Organisation $org, User $owner, $name, $code, $client, $location, $startOffset, $days, $status, $value, $desc): Project

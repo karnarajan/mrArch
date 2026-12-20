@@ -7,6 +7,7 @@ use App\Http\Controllers\BoqController;
 use App\Http\Controllers\DailyReportController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EstimateController;
+use App\Http\Controllers\ModuleController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\SystemController;
 use App\Http\Controllers\TeamController;
@@ -28,6 +29,7 @@ Route::middleware('signed')->group(function () {
     Route::get('files/photos/{photo}', [DailyReportController::class, 'photoFile'])->name('photos.file');
     Route::get('files/boq/{project}', [BoqController::class, 'export'])->name('boq.export');
     Route::get('files/estimate/{project}', [EstimateController::class, 'export'])->name('estimate.export');
+    Route::get('files/modules/{record}/{field}', [ModuleController::class, 'file'])->name('modules.file');
 });
 
 Route::middleware(['auth:sanctum', 'org'])->group(function () {
@@ -83,6 +85,18 @@ Route::middleware(['auth:sanctum', 'org'])->group(function () {
         Route::put('boq/{item}', [BoqController::class, 'update']);
         Route::delete('boq/{item}', [BoqController::class, 'destroy']);
     });
+
+    // Optional modules (config/modules.php), each switched on or off per company
+    Route::get('modules', [ModuleController::class, 'catalog']);
+    Route::put('modules/{module}', [ModuleController::class, 'toggle'])->middleware('perm:manage_modules');
+    Route::get('modules/{module}/summary', [ModuleController::class, 'summary']);
+    Route::get('m/{module}/{type}', [ModuleController::class, 'index']);
+    Route::get('m/{module}/{type}/options', [ModuleController::class, 'options']);
+    Route::post('m/{module}/{type}', [ModuleController::class, 'store']);
+    Route::post('m/{module}/{type}/{record}', [ModuleController::class, 'update']);
+    Route::patch('records/{record}/status', [ModuleController::class, 'setStatus']);
+    Route::delete('records/{record}', [ModuleController::class, 'destroy']);
+    Route::get('records/{record}/files/{field}/link', [ModuleController::class, 'fileLink']);
 });
 
 Route::middleware(['auth:sanctum', 'superadmin'])->prefix('admin')->group(function () {

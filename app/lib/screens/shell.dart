@@ -7,6 +7,8 @@ import 'account.dart';
 import 'admin.dart';
 import 'billing.dart';
 import 'dashboard.dart';
+import 'module_screen.dart' deferred as modscreen;
+import 'modules_page.dart';
 import 'rates.dart';
 import 'reports.dart';
 import 'sites.dart';
@@ -16,7 +18,22 @@ class Destination {
   final String label;
   final IconData icon;
   final Widget Function() page;
-  const Destination(this.label, this.icon, this.page);
+  final String? group; // a heading shown above this item in the menu
+  const Destination(this.label, this.icon, this.page, {this.group});
+}
+
+/// Module screens are a separate download, fetched the first time one is opened,
+/// so the app itself starts faster.
+class DeferredModule extends StatelessWidget {
+  final Map<String, dynamic> module;
+  const DeferredModule({super.key, required this.module});
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: modscreen.loadLibrary(),
+    builder: (context, snap) => snap.connectionState == ConnectionState.done
+        ? (snap.hasError ? const EmptyState(icon: Icons.wifi_off, title: 'Could not load this screen', text: 'Check your connection and try again.') : modscreen.ModuleScreen(module: module))
+        : const Loader(),
+  );
 }
 
 class Shell extends StatefulWidget {
@@ -26,17 +43,43 @@ class Shell extends StatefulWidget {
 }
 
 class _ShellState extends State<Shell> {
-  int _index = 0;
+  String _selected = 'Dashboard';
 
   List<Destination> _destinations(AppState s) => [
     Destination('Dashboard', Icons.dashboard_outlined, () => const DashboardScreen()),
     Destination('Sites', Icons.location_city_outlined, () => const SitesScreen()),
     Destination('Daily reports', Icons.assignment_outlined, () => const ReportsList()),
     if (s.can('view_rates')) Destination('Rates', Icons.price_change_outlined, () => const RatesScreen()),
+    for (final (i, m) in s.enabledModules.indexed)
+      Destination(m['name'], moduleIcon(m['icon']), () => DeferredModule(key: ValueKey(m['key']), module: Map<String, dynamic>.from(m)), group: i == 0 ? 'Modules' : null),
+    Destination('Modules', Icons.extension_outlined, () => const ModulesPage(), group: 'Company'),
     Destination('Team', Icons.group_outlined, () => const TeamScreen()),
     if (s.can('manage_billing')) Destination('Plan & billing', Icons.workspace_premium_outlined, () => const BillingScreen()),
     Destination('My account', Icons.person_outline, () => const AccountScreen()),
     if (s.isSuperAdmin) Destination('Super Admin', Icons.admin_panel_settings_outlined, () => const AdminScreen()),
+  ];
+
+  List<Widget> _menuItem(Destination d, bool selected, {bool dense = false, VoidCallback? onTap}) => [
+    if (d.group != null)
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 16, 4),
+        child: Text(d.group!.toUpperCase(), style: const TextStyle(fontSize: 11, letterSpacing: .8, color: Colors.black45, fontWeight: FontWeight.w600)),
+      ),
+    Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: ListTile(
+        dense: dense,
+        leading: Icon(d.icon, size: 22),
+        title: Text(d.label, overflow: TextOverflow.ellipsis),
+        selected: selected,
+        selectedTileColor: brand.withValues(alpha: .08),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        onTap: () {
+          setState(() => _selected = d.label);
+          onTap?.call();
+        },
+      ),
+    ),
   ];
 
   @override
@@ -46,16 +89,17 @@ class _ShellState extends State<Shell> {
       listenable: s,
       builder: (context, _) {
         final dests = _destinations(s);
-        if (_index >= dests.length) _index = 0;
+        var index = dests.indexWhere((d) => d.label == _selected);
+        if (index < 0) index = 0;
         final locked = s.status == 'locked';
-        final current = locked && s.can('manage_billing') ? const BillingScreen() : (locked ? const LockedScreen() : dests[_index].page());
+        final current = locked && s.can('manage_billing') ? const BillingScreen() : (locked ? const LockedScreen() : dests[index].page());
         final wide = MediaQuery.sizeOf(context).width >= 900;
 
         final body = Column(
           children: [
             const StatusBanner(),
             Expanded(
-              child: KeyedSubtree(key: ValueKey('page$_index$locked'), child: current),
+              child: KeyedSubtree(key: ValueKey('page${dests[index].label}$locked'), child: current),
             ),
           ],
         );
@@ -94,12 +138,12 @@ class _ShellState extends State<Shell> {
             appBar: appBar,
             body: Row(
               children: [
-                NavigationRail(
-                  extended: MediaQuery.sizeOf(context).width >= 1200,
-                  selectedIndex: _index,
-                  onDestinationSelected: (i) => setState(() => _index = i),
-                  labelType: MediaQuery.sizeOf(context).width >= 1200 ? NavigationRailLabelType.none : NavigationRailLabelType.all,
-                  destinations: [for (final d in dests) NavigationRailDestination(icon: Icon(d.icon), label: Text(d.label))],
+                SizedBox(
+                  width: 256,
+                  child: ListView(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    children: [for (var i = 0; i < dests.length; i++) ..._menuItem(dests[i], i == index, dense: true)],
+                  ),
                 ),
                 const VerticalDivider(width: 1),
                 Expanded(child: body),
@@ -120,15 +164,7 @@ class _ShellState extends State<Shell> {
                   ),
                 ),
                 for (var i = 0; i < dests.length; i++)
-                  ListTile(
-                    leading: Icon(dests[i].icon),
-                    title: Text(dests[i].label),
-                    selected: i == _index,
-                    onTap: () {
-                      setState(() => _index = i);
-                      Navigator.pop(context);
-                    },
-                  ),
+                  ..._menuItem(dests[i], i == index, onTap: () => Navigator.pop(context)),
               ],
             ),
           ),
