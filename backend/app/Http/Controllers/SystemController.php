@@ -19,8 +19,17 @@ class SystemController extends Controller
             @mkdir(storage_path($dir), 0755, true);
         }
         Artisan::call('migrate', ['--force' => true]);
+        $out = Artisan::output();
+        // Cache config, routes and events: each API call then boots faster on shared hosting.
+        try {
+            Artisan::call('optimize');
+            $out .= "Caches built.\n";
+        } catch (\Throwable $e) {
+            Artisan::call('optimize:clear');
+            $out .= 'Caching skipped: '.$e->getMessage()."\n";
+        }
 
-        return response(Artisan::output(), 200, ['Content-Type' => 'text/plain']);
+        return response($out, 200, ['Content-Type' => 'text/plain']);
     }
 
     public function health()

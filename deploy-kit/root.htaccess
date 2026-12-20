@@ -46,12 +46,16 @@ AddType application/wasm .wasm
 </IfModule>
 
 # Cache: the rendering engine, fonts and icons change only with a Flutter upgrade, so keep
-# them for 30 days. The app code is checked each visit, but only re-downloaded when changed.
+# them for 30 days. The app code is versioned per release, so it is kept until the next one.
 <IfModule mod_headers.c>
   <FilesMatch "\.(wasm|otf|ttf|png|ico)(\.gz)?$">
     Header set Cache-Control "public, max-age=2592000"
   </FilesMatch>
-  <FilesMatch "(main\.dart\.js|\.part\.js|canvaskit\.js|skwasm\.js|skwasm_heavy\.js)(\.gz)?$">
+  <FilesMatch "(\.part\.js|canvaskit\.js|skwasm\.js|skwasm_heavy\.js)(\.gz)?$">
     Header set Cache-Control "no-cache"
+  </FilesMatch>
+  # Loaded as main.dart.js?v=<hash of the file>, so a new release always has a new address.
+  <FilesMatch "main\.dart\.js(\.gz)?$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
   </FilesMatch>
 </IfModule>
