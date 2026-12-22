@@ -2,10 +2,14 @@
 
 namespace App\Services;
 
+use App\Models\DailyReport;
+use App\Models\DailyReportPhoto;
 use App\Models\ModuleRecord;
 use App\Models\Organisation;
 use App\Models\Project;
 use App\Models\User;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 /** Sample records for every optional module, so each one can be tried in the demo. */
 class DemoModules
@@ -18,7 +22,7 @@ class DemoModules
     {
         self::$org = $org;
         self::$by = $owner;
-        [$villa, $complex] = $projects;
+        [$villa, $complex, $omr] = $projects + [2 => null];
         $eng = $engineers[0];
         $eng2 = $engineers[1] ?? $eng;
         $d = fn (int $daysAgo) => now()->subDays($daysAgo)->toDateString();
@@ -34,7 +38,7 @@ class DemoModules
         ] as [$name, $trade, $wage, $contractor]) {
             $workers[] = self::rec('labour', 'worker', null, ['name' => $name, 'trade' => $trade, 'daily_wage' => $wage, 'contractor' => $contractor ?: null, 'phone' => '9'.rand(100000000, 999999999)]);
         }
-        for ($day = 6; $day >= 0; $day--) {
+        for ($day = 20; $day >= 0; $day--) {
             foreach ($workers as $i => $w) {
                 if ($i >= 9) {
                     continue;
@@ -88,6 +92,12 @@ class DemoModules
 
         // ---- Expenses ----
         foreach ([
+            [$villa, 19, 'Transport', 'Lorry hire for shuttering material', 4500, 'Murugan Transport', 'UPI', 'Paid', $eng],
+            [$villa, 16, 'Food & tea', 'Tea and snacks, excavation gang', 720, 'Site canteen', 'Cash', 'Paid', $eng],
+            [$complex, 18, 'Rent', 'Site office container rent, this month', 9000, 'Kovai Cabins', 'Bank', 'Paid', $eng2],
+            [$complex, 14, 'Fuel', 'Diesel for dewatering pumps', 5600, 'Velu Fuels', 'Cash', 'Approved', $eng2],
+            [$complex, 11, 'Tools', 'Safety helmets and reflective jackets (20)', 7400, 'Safe Site Supplies', 'UPI', 'Approved', $eng2],
+            [$villa, 9, 'Repairs', 'Vibrator needle repair', 1800, 'Kovai Motor Works', 'Cash', 'Rejected', $eng],
             [$villa, 6, 'Fuel', 'Diesel for concrete mixer', 2800, 'Velu Fuels', 'Cash', 'Approved', $eng],
             [$villa, 5, 'Food & tea', 'Tea and snacks for concrete gang', 950, 'Site canteen', 'Cash', 'Paid', $eng],
             [$villa, 3, 'Transport', 'Tractor hire to shift excavated earth', 3500, 'Murugan Transport', 'UPI', 'Approved', $eng],
@@ -96,7 +106,12 @@ class DemoModules
             [$complex, 2, 'Local purchase', 'Binding wire 2 bundles', 3900, 'Kovai Steels', 'Cash', 'Pending', $eng2],
             [$complex, 0, 'Labour advance', 'Advance to steel gang', 10000, 'Kumar Steel Gang', 'Cash', 'Pending', $eng2],
         ] as [$p, $ago, $cat, $desc, $amt, $to, $mode, $status, $who]) {
-            self::rec('expenses', 'expense', $p, ['date' => $d($ago), 'category' => $cat, 'description' => $desc, 'amount' => $amt, 'paid_to' => $to, 'mode' => $mode], $status, $who);
+            $bill = match ($desc) {
+                'Diesel for concrete mixer' => self::file('expenses', 'bill-fuel.jpg', 'diesel-bill.jpg'),
+                'Spirit level, plumb bob and mason tools' => self::file('expenses', 'bill-hardware.jpg', 'hardware-bill.jpg'),
+                default => null,
+            };
+            self::rec('expenses', 'expense', $p, ['date' => $d($ago), 'category' => $cat, 'description' => $desc, 'amount' => $amt, 'paid_to' => $to, 'mode' => $mode, 'bill' => $bill], $status, $who);
         }
 
         // ---- Documents (records without files; upload real drawings to try it) ----
@@ -104,8 +119,15 @@ class DemoModules
             [$villa, 'Ground floor plan', 'Architectural drawing', 'R2'], [$villa, 'Foundation layout and footing schedule', 'Structural drawing', 'R1'],
             [$villa, 'Building plan approval – CMDA', 'Approval / permit', ''], [$villa, 'Construction agreement with client', 'Contract', ''],
             [$complex, 'Raft reinforcement details', 'Structural drawing', 'R3'], [$complex, 'Soil investigation report', 'Report', ''],
+            [$omr, 'Tender drawings set (architectural)', 'Architectural drawing', 'T1'], [$omr, 'Tender BOQ from client', 'Quotation', ''],
         ] as [$p, $title, $cat, $rev]) {
-            self::rec('documents', 'document', $p, ['title' => $title, 'category' => $cat, 'revision' => $rev ?: null, 'notes' => 'Sample entry: open it and attach the PDF.']);
+            $file = match ($title) {
+                'Ground floor plan' => self::file('documents', 'ground-floor-plan.pdf', 'AN-01 Ground floor plan R2.pdf'),
+                'Foundation layout and footing schedule' => self::file('documents', 'foundation-layout.pdf', 'AN-01 Foundation layout R1.pdf'),
+                default => null,
+            };
+            self::rec('documents', 'document', $p, ['title' => $title, 'category' => $cat, 'revision' => $rev ?: null, 'file' => $file,
+                'notes' => $file ? null : 'Sample entry: open it and attach the file.']);
         }
 
         // ---- Planning ----
@@ -127,7 +149,12 @@ class DemoModules
             [$villa, 4, 'Pre-concrete (shuttering & steel)', 'Columns C1–C8', 'Passed with remarks', 'C5 shuttering out of plumb by 8 mm; corrected before pour.'],
             [$complex, 2, 'Site safety walk', 'Whole site', 'Failed', 'Excavation edge without barricade on the east side.'],
         ] as [$p, $ago, $check, $loc, $res, $rem]) {
-            self::rec('quality', 'inspection', $p, ['date' => $d($ago), 'checklist' => $check, 'location' => $loc, 'result' => $res, 'remarks' => $rem], null, $eng);
+            $photo = match ($loc) {
+                'Footings F1–F6' => $check === 'Concrete pour' ? null : self::file('quality', 'footing.jpg', 'footing-steel-F1-F6.jpg'),
+                'Columns C1–C8' => self::file('quality', 'columns.jpg', 'columns-C1-C8.jpg'),
+                default => null,
+            };
+            self::rec('quality', 'inspection', $p, ['date' => $d($ago), 'checklist' => $check, 'location' => $loc, 'result' => $res, 'remarks' => $rem, 'photo' => $photo], null, $eng);
         }
         foreach ([
             [$villa, 5, 'Quality snag', 'Medium', 'Honeycombing at footing F9 edge', $eng, 'In progress'],
@@ -135,7 +162,8 @@ class DemoModules
             [$complex, 2, 'Safety observation', 'High', 'No barricade at excavation edge, east side', $eng2, 'Open'],
             [$complex, 1, 'Near miss', 'High', 'Steel bundle slipped from crane sling', $pm, 'Open'],
         ] as [$p, $ago, $kind, $sev, $desc, $who, $status]) {
-            self::rec('quality', 'issue', $p, ['date' => $d($ago), 'kind' => $kind, 'severity' => $sev, 'description' => $desc, 'assigned_to' => $who->id, 'due' => $d($ago - 3)], $status);
+            $photo = $kind === 'Near miss' ? self::file('quality', 'raft.jpg', 'raft-area.jpg') : null;
+            self::rec('quality', 'issue', $p, ['date' => $d($ago), 'kind' => $kind, 'severity' => $sev, 'description' => $desc, 'assigned_to' => $who->id, 'due' => $d($ago - 3), 'photo' => $photo], $status);
         }
 
         // ---- Client billing ----
@@ -166,6 +194,38 @@ class DemoModules
         ] as [$p, $ago, $m, $h, $fuel, $work]) {
             self::rec('equipment', 'usage', $p, ['date' => $d($ago), 'machine' => $m->id, 'hours' => $h, 'fuel' => $fuel, 'work' => $work]);
         }
+    }
+
+    /** Puts some site photos on recent daily reports. */
+    public static function reportPhotos(Organisation $org, Project $villa, Project $complex, User $by): void
+    {
+        self::$org = $org;
+        foreach ([
+            [$villa, 8, 'footing.jpg', 'Footing reinforcement F1–F6 checked before pour'],
+            [$villa, 2, 'columns.jpg', 'Columns C1–C8 concreted up to plinth'],
+            [$complex, 1, 'raft.jpg', 'Raft bottom mesh, 40% tied'],
+        ] as [$p, $ago, $src, $caption]) {
+            $report = DailyReport::where('project_id', $p->id)->whereDate('report_date', now()->subDays($ago)->toDateString())->first();
+            if (! $report) {
+                continue;
+            }
+            $path = "orgs/{$org->id}/dpr/{$report->id}/".Str::random(20).'.jpg';
+            Storage::put($path, file_get_contents(resource_path("demo/$src")));
+            DailyReportPhoto::create([
+                'organisation_id' => $org->id, 'daily_report_id' => $report->id, 'path' => $path,
+                'caption' => $caption, 'size' => Storage::size($path), 'uploaded_by' => $by->id,
+            ]);
+        }
+    }
+
+    /** Copies a bundled sample file into this company's storage, as a file field value. */
+    private static function file(string $module, string $src, string $name): array
+    {
+        $ext = pathinfo($src, PATHINFO_EXTENSION);
+        $path = 'orgs/'.self::$org->id."/modules/$module/".Str::random(32).".$ext";
+        Storage::put($path, file_get_contents(resource_path("demo/$src")));
+
+        return ['path' => $path, 'name' => $name, 'size' => Storage::size($path)];
     }
 
     private static function rec(string $module, string $type, ?Project $project, array $data, ?string $status = null, ?User $by = null): ModuleRecord

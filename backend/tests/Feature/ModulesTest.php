@@ -127,7 +127,11 @@ class ModulesTest extends TestCase
 
     public function test_demo_company_has_every_module_with_data(): void
     {
+        Storage::fake();
         $t = $this->postJson('/auth/demo')->assertCreated()->json('token');
+        $plan = collect($this->as($t)->getJson('/m/documents/document')->json('records'))->firstWhere('title', 'Ground floor plan');
+        $this->get($this->as($t)->getJson("/records/{$plan['id']}/files/file/link")->json('url'))->assertOk();
+        $this->assertNotEmpty(collect($this->as($t)->getJson('/m/expenses/expense')->json('records'))->whereNotNull('display.bill'));
         $cat = $this->as($t)->getJson('/modules')->json();
         $this->assertTrue(collect($cat['modules'])->every(fn ($m) => $m['enabled']));
         foreach ($cat['modules'] as $m) {
