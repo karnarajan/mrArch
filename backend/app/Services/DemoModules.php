@@ -138,6 +138,8 @@ class DemoModules
             [$villa, 'Brickwork and plastering', 95, 125, 0, 'Not started', $pm], [$villa, 'Flooring, painting and handover', 120, 140, 0, 'Not started', $pm],
             [$complex, 'Excavation and dewatering', 0, 60, 100, 'Done', $eng2], [$complex, 'Raft foundation', 55, 85, 35, 'Delayed', $eng2],
             [$complex, 'Basement walls and columns', 85, 130, 0, 'Not started', $pm], [$complex, 'Floors 1–3 frame', 125, 220, 0, 'Not started', $pm],
+            [$omr, 'Tender submission and award', -20, 15, 60, 'In progress', $pm], [$omr, 'Mobilisation and site office', 15, 35, 0, 'Not started', $pm],
+            [$omr, 'Piling and pile caps', 35, 110, 0, 'Not started', $eng2], [$omr, 'Stilt and podium frame', 110, 190, 0, 'Not started', $pm],
         ] as [$p, $name, $s, $f, $prog, $status, $who]) {
             self::rec('planning', 'task', $p, ['name' => $name, 'start' => $start($p, $s), 'finish' => $start($p, $f), 'progress' => $prog, 'owner' => $who->id], $status);
         }
