@@ -9,6 +9,7 @@ use App\Models\Organisation;
 use App\Models\Project;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
@@ -22,7 +23,10 @@ class DemoCompany
     public static function purgeOld(): void
     {
         Organisation::where('is_demo', true)->where('created_at', '<', now()->subDays(self::KEEP_DAYS))->get()
-            ->each(fn ($o) => $o->delete());
+            ->each(function ($o) {
+                Storage::deleteDirectory("orgs/{$o->id}");
+                $o->delete();
+            });
     }
 
     public static function create(): User
@@ -143,6 +147,7 @@ class DemoCompany
         self::reports($org, $complex, $complexItems, $complexPlan, [$eng2], $pm);
 
         DemoModules::fill($org, [$villa, $complex, $omr], $owner, $pm, $engineers);
+        DemoModules::reportPhotos($org, $villa, $complex, $eng);
     }
 
     private static function project(Organisation $org, User $owner, $name, $code, $client, $location, $startOffset, $days, $status, $value, $desc): Project
